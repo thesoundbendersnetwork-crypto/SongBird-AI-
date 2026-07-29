@@ -25,7 +25,7 @@ function getAudioFromPublicDatabase(prompt: string = "") {
     console.error("Error reading audio database:", e);
   }
   return {
-    audioUrl: "/audio/synthwave_sunset.wav",
+    audioUrl: "",
     image: "https://picsum.photos/seed/sunset/400/400"
   };
 }

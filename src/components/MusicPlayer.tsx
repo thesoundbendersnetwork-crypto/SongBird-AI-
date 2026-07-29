@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Radio } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
+import AudioVisualizer from '@/components/AudioVisualizer';
 
 interface MusicPlayerProps {
   track: {
@@ -17,17 +17,21 @@ interface MusicPlayerProps {
 export default function MusicPlayer({ track }: MusicPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [volume, setVolume] = useState(0.75);
+  const [volume, setVolume] = useState(0.8);
   const [isMuted, setIsMuted] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
     if (track && audioRef.current) {
       audioRef.current.src = track.audioSrc;
+      audioRef.current.load();
       audioRef.current.play().then(() => {
         setIsPlaying(true);
       }).catch(err => {
-        console.error("Audio playback error:", err);
+        console.warn("Primary audio source error:", err);
+        setIsPlaying(false);
       });
     }
   }, [track]);
@@ -37,6 +41,8 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
     if (!audio) return;
 
     const updateProgress = () => {
+      setCurrentTime(audio.currentTime);
+      setDuration(audio.duration || 0);
       if (audio.duration) {
         setProgress((audio.currentTime / audio.duration) * 100);
       }
@@ -59,10 +65,17 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
     if (!audioRef.current) return;
     if (isPlaying) {
       audioRef.current.pause();
+      setIsPlaying(false);
     } else {
-      audioRef.current.play();
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(console.error);
     }
-    setIsPlaying(!isPlaying);
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!audioRef.current || !duration) return;
+    const newTime = (parseFloat(e.target.value) / 100) * duration;
+    audioRef.current.currentTime = newTime;
+    setProgress(parseFloat(e.target.value));
   };
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -88,7 +101,9 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
   const formatTime = (time: number) => {
     if (isNaN(time) || !isFinite(time)) return '00:00';
     try {
-      return new Date(time * 1000).toISOString().slice(14, 19);
+      const mins = Math.floor(time / 60);
+      const secs = Math.floor(time % 60);
+      return `${mins < 10 ? '0' : ''}${mins}:${secs < 10 ? '0' : ''}${secs}`;
     } catch (e) {
       return '00:00';
     }
@@ -97,44 +112,71 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
   if (!track) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#1a1512]/90 backdrop-blur-lg border-t border-[#2a2520]">
-      <audio ref={audioRef} />
-      <div className="container mx-auto px-4 md:px-6">
-        <div className="flex items-center justify-between h-20">
-          <div className="flex items-center gap-4 w-1/3">
-            <img src={track.image} alt={track.title} className="w-12 h-12 rounded-md object-cover border border-white/10" />
+    <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#0c051a]/95 backdrop-blur-xl border-t border-purple-500/30 shadow-2xl">
+      <audio
+        ref={audioRef}
+        onError={() => {
+          console.warn("Audio element failed to load source.");
+          setIsPlaying(false);
+        }}
+      />
+      <div className="max-w-7xl mx-auto px-4 md:px-6">
+        <div className="flex items-center justify-between h-20 gap-4">
+          
+          {/* Left Track Info */}
+          <div className="flex items-center gap-3 w-1/4 min-w-0">
+            <img src={track.image} alt={track.title} className="w-12 h-12 rounded-lg object-cover border border-white/10 shrink-0" />
             <div className="min-w-0">
-              <p className="font-medium text-[#f5e6d3] truncate text-sm">{track.title}</p>
-              <p className="text-xs text-[#f5e6d3]/50 truncate">{track.artist}</p>
+              <p className="font-bold text-[#f5e6d3] truncate text-sm">{track.title}</p>
+              <p className="text-xs text-[#f5e6d3]/60 truncate">{track.artist}</p>
             </div>
           </div>
 
-          <div className="flex flex-col items-center gap-2 w-1/3">
+          {/* Center Play Controls & Visualizer */}
+          <div className="flex flex-col items-center gap-1.5 flex-1 max-w-xl">
             <div className="flex items-center gap-4">
-              <Button variant="ghost" size="icon" className="w-9 h-9 rounded-full hover:bg-white/10 text-[#f5e6d3]/70">
-                <SkipBack className="w-5 h-5" />
+              <Button variant="ghost" size="icon" className="w-8 h-8 rounded-full hover:bg-white/10 text-[#f5e6d3]/70">
+                <SkipBack className="w-4 h-4" />
               </Button>
-              <Button onClick={togglePlay} variant="ghost" size="icon" className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/10">
-                {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6 fill-white" />}
+              <Button onClick={togglePlay} size="icon" className="w-10 h-10 rounded-full bg-gradient-to-r from-pink-500 to-purple-600 text-white shadow-md hover:scale-105 transition-transform">
+                {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-white ml-0.5" />}
               </Button>
-              <Button variant="ghost" size="icon" className="w-9 h-9 rounded-full hover:bg-white/10 text-[#f5e6d3]/70">
-                <SkipForward className="w-5 h-5" />
+              <Button variant="ghost" size="icon" className="w-8 h-8 rounded-full hover:bg-white/10 text-[#f5e6d3]/70">
+                <SkipForward className="w-4 h-4" />
               </Button>
             </div>
-            <div className="w-full max-w-sm flex items-center gap-2">
-              <span className="text-[10px] font-mono text-[#f5e6d3]/50">
-                {audioRef.current ? formatTime(audioRef.current.currentTime) : '00:00'}
+
+            <div className="w-full flex items-center gap-2">
+              <span className="text-[10px] font-mono text-[#f5e6d3]/50 w-9 text-right shrink-0">
+                {formatTime(currentTime)}
               </span>
-              <Progress value={progress} className="h-1 bg-[#2a2520]" />
-              <span className="text-[10px] font-mono text-[#f5e6d3]/50">
-                {audioRef.current ? formatTime(audioRef.current.duration) : '00:00'}
+              
+              {/* Audio Scrubber + Visualizer overlay */}
+              <div className="relative flex-1 flex items-center h-5">
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={progress || 0}
+                  onChange={handleSeek}
+                  className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-400 z-10"
+                />
+              </div>
+
+              <span className="text-[10px] font-mono text-[#f5e6d3]/50 w-9 shrink-0">
+                {formatTime(duration)}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-1/3 justify-end">
-            <Button onClick={toggleMute} variant="ghost" size="icon" className="w-9 h-9 rounded-full hover:bg-white/10 text-[#f5e6d3]/70">
-              {isMuted || volume === 0 ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+          {/* Right Visualizer & Volume */}
+          <div className="flex items-center gap-3 w-1/4 justify-end">
+            <div className="hidden sm:block w-28">
+              <AudioVisualizer isPlaying={isPlaying} barCount={18} height={28} colorScheme="cyan-purple" />
+            </div>
+
+            <Button onClick={toggleMute} variant="ghost" size="icon" className="w-8 h-8 rounded-full text-[#f5e6d3]/70 hover:text-white">
+              {isMuted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </Button>
             <input
               type="range"
@@ -143,9 +185,10 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
               step="0.01"
               value={isMuted ? 0 : volume}
               onChange={handleVolumeChange}
-              className="w-24 h-1 bg-[#2a2520] rounded-lg appearance-none cursor-pointer accent-purple-500"
+              className="w-16 sm:w-20 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-purple-400"
             />
           </div>
+
         </div>
       </div>
     </div>

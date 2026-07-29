@@ -25,7 +25,7 @@ function getAudioFromPublicDatabase(tags: string = "", prompt: string = "") {
     console.error("Error reading audio database:", e);
   }
   return {
-    audioUrl: "/audio/midnight_horizon.wav",
+    audioUrl: "",
     image: "https://picsum.photos/seed/horizon/400/400"
   };
 }
