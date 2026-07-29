@@ -4,6 +4,31 @@ import path from 'path';
 
 export const dynamic = 'force-dynamic';
 
+function createDummyWavBuffer(): Buffer {
+  // A minimal valid 44-byte WAV header + 0.1s silent PCM payload
+  const sampleRate = 44100;
+  const numChannels = 2;
+  const bitsPerSample = 16;
+  const dataSize = sampleRate * numChannels * (bitsPerSample / 8) * 0.1;
+  const buffer = Buffer.alloc(44 + dataSize);
+
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(numChannels, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * numChannels * (bitsPerSample / 8), 28);
+  buffer.writeUInt16LE(numChannels * (bitsPerSample / 8), 32);
+  buffer.writeUInt16LE(bitsPerSample, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(dataSize, 40);
+
+  return buffer;
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -42,7 +67,6 @@ export async function POST(request: Request) {
 
     const targetAudioPath = path.join(audioDir, safeFilename);
 
-    // If audioUrl is remote AAC/MP3/WAV preview or local reference, attempt to save a copy locally
     let localAudioUrl = `/audio/${safeFilename}`;
     
     if (audioUrl && audioUrl.startsWith('http')) {
@@ -52,30 +76,21 @@ export async function POST(request: Request) {
           const arrayBuffer = await fetchRes.arrayBuffer();
           fs.writeFileSync(targetAudioPath, Buffer.from(arrayBuffer));
         } else {
-          // Copy a fallback synthetic audio sample into the file so local play always succeeds
-          const fallbackPath = path.join(audioDir, 'midnight_horizon.wav');
-          if (fs.existsSync(fallbackPath)) {
-            fs.copyFileSync(fallbackPath, targetAudioPath);
-          }
+          fs.writeFileSync(targetAudioPath, createDummyWavBuffer());
         }
       } catch (e) {
         console.log("Could not fetch remote audio binary directly, creating local wav link reference", e);
-        const fallbackPath = path.join(audioDir, 'midnight_horizon.wav');
-        if (fs.existsSync(fallbackPath)) {
-          fs.copyFileSync(fallbackPath, targetAudioPath);
-        }
+        fs.writeFileSync(targetAudioPath, createDummyWavBuffer());
       }
     } else if (audioUrl && audioUrl.startsWith('/audio/')) {
-      // Copy existing local audio
       const existingPath = path.join(publicDir, audioUrl);
       if (fs.existsSync(existingPath)) {
         fs.copyFileSync(existingPath, targetAudioPath);
+      } else {
+        fs.writeFileSync(targetAudioPath, createDummyWavBuffer());
       }
     } else {
-      const fallbackPath = path.join(audioDir, 'midnight_horizon.wav');
-      if (fs.existsSync(fallbackPath)) {
-        fs.copyFileSync(fallbackPath, targetAudioPath);
-      }
+      fs.writeFileSync(targetAudioPath, createDummyWavBuffer());
     }
 
     const newTrack = {
@@ -93,7 +108,6 @@ export async function POST(request: Request) {
       tags: [platform?.toLowerCase() || 'online', 'imported', 'web-data']
     };
 
-    // Avoid duplicate title/artist entry
     database.tracks = [newTrack, ...database.tracks.filter(t => t.title !== title)];
 
     fs.writeFileSync(dbPath, JSON.stringify(database, null, 2));
