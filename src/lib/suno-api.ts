@@ -136,3 +136,19 @@ export async function importOnlineTrackToDatabase(trackData: {
   return { success: false, error: "Failed to connect to import route" };
 }
 
+export async function deleteTrackFromDatabase(trackId: string, filename?: string) {
+  try {
+    const res = await fetch('/api/delete-track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: trackId, filename })
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch (err) {
+    console.error("Failed to delete track:", err);
+  }
+  return { success: false, error: "Failed to connect to delete route" };
+}
+
